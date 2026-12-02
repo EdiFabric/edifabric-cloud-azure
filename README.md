@@ -1,4 +1,4 @@
-# ediFabric Native API for Azure Functions
+# ediFabric Native and ediFabric .NET API for Azure Functions
 
 ## 1. Overview
 This example hosts [ediFabric Native](https://www.edifabric.com/edifabric-native.html) behind an Azure Functions HTTP API. It translates X12 EDI to JSON and back, validates transaction sets, and generates acknowledgments using the C# bindings from [edifabric-csharp-bindings](https://github.com/EdiFabric/edifabric-csharp-bindings).
@@ -6,6 +6,16 @@ This example hosts [ediFabric Native](https://www.edifabric.com/edifabric-native
 The native library is a self-contained shared library. No `EdiFabric.Api` NuGet package, .NET EDI runtime, or JVM is required on the target machine beyond this isolated-process Azure Functions host.
 
 > NOTE: The example is for .NET [isolated process function](https://docs.microsoft.com/en-us/azure/azure-functions/dotnet-isolated-process-guide).
+
+### Two projects
+The solution has two APIs that you host yourself. Pick the one for your EDI, or run both:
+
+| Project | Product | Standards | Operations |
+| --- | --- | --- | --- |
+| `EdiFabric.Api.Azure` | [ediFabric Native](https://www.edifabric.com/edifabric-native.html) | X12 and HIPAA | ediFabric Cloud v2 and v3 for X12 |
+| `EdiFabric.Api.Azure.DotNet` | [ediFabric .NET](https://www.edifabric.com/edifabric-net.html) | X12, HIPAA, EDIFACT, EANCOM, HL7, NCPDP and VDA | The EdiNation InHouse API |
+
+If you use **EdiNation InHouse** today, `EdiFabric.Api.Azure.DotNet` is its replacement: the same routes, query parameters and JSON, on the public EdiFabric NuGet package instead of `EdiFabric.Api`. For X12 and HIPAA you can also move to ediFabric Native. Sections 2 to 5 are about `EdiFabric.Api.Azure`, and [section 6](#6-edifabric-net-the-edination-inhouse-api) is about `EdiFabric.Api.Azure.DotNet`.
 
 ## 2. Requirements
 - [Visual Studio](https://visualstudio.microsoft.com/vs/) or the .NET 10 SDK.
@@ -81,10 +91,70 @@ Run the function app locally, then POST X12 EDI to:
 curl -X POST "http://localhost:7071/api/x12/parse?mode=3" -H "Content-Type: application/octet-stream" -D headers.txt -o response.bin --data-binary @claim.837
 ```
 
-## 6. Warranty
+## 6. ediFabric .NET: the EdiNation InHouse API
+`EdiFabric.Api.Azure.DotNet` hosts [ediFabric .NET](https://www.edifabric.com/edifabric-net.html) behind Azure Functions, with the operations, query parameters and JSON of EdiNation InHouse and the hosted EdiNation API. It reads, writes, validates and acknowledges X12, HIPAA, EDIFACT, EANCOM, HL7, NCPDP Telecommunication and VDA, so a client of EdiNation InHouse changes only the URL.
+
+### Requirements
+- [Visual Studio](https://visualstudio.microsoft.com/vs/) or the .NET 10 SDK.
+- Nothing else to download: the project references the [EdiFabric](https://www.nuget.org/packages/EdiFabric) NuGet package and the sample EDI templates (see [EDI templates](#edi-templates)).
+
+### Endpoints
+| Endpoint | Body | Response |
+| --- | --- | --- |
+| `POST /api/{standard}/read` | The EDI file, `application/octet-stream` | A JSON array of interchanges, each with its errors in `Result` |
+| `POST /api/{standard}/write` | An interchange in JSON | The EDI file |
+| `POST /api/{standard}/validate` | An interchange in JSON | An `OperationResult` |
+| `POST /api/x12/ack`, `POST /api/edifact/ack` | An interchange in JSON | The 997, 999 and TA1, or the CONTRL, as a JSON array of interchanges |
+
+`standard` is `x12` (also HIPAA), `edifact` (also EANCOM, EDIGAS and IATA), `hl7`, `ncpdp` (Telecommunication) or `vda`. The query parameters are EdiNation's, as in the [X12](https://www.edifabric.com/docs/edifabric-cloud/x12-operations.html), [EDIFACT](https://www.edifabric.com/docs/edifabric-cloud/edifact-operations.html), [HL7](https://www.edifabric.com/docs/edifabric-cloud/hl7-operations.html), [NCPDP](https://www.edifabric.com/docs/edifabric-cloud/ncpdp-operations.html) and [VDA](https://www.edifabric.com/docs/edifabric-cloud/vda-operations.html) operations:
+
+| Operation | Query parameters |
+| --- | --- |
+| read | `charSet`, `continueOnError`, `ignoreNullValues`, `eancomS3`, `model` |
+| write | `charSet`, `contentType`, `postfix`, `preserveWhitespace`, `eancomS3`, `sameRepetionAndDataElement`, `noG1`, `trailerMessage` |
+| validate | `syntaxSet`, `basicSyntax`, `decimalPoint`, `skipTrailer`, `structureOnly`, `eancomS3` |
+| ack | `ack` (`997` or `999`), `ackForValidTrans`, `batchAcks`, `technicalAck`, `detectDuplicates`, `tranRefNumber`, `interchangeRefNumber`, `ak901isP`, `syntaxSet`, `basicSyntax`, `eancomS3` |
+
+Errors are answered as `{"Code": 400, "Details": ["..."]}`: 400 for the request, 401 for the serial, 403 for the plan or the daily quota, 503 when the license server can't be reached.
+
+### Run it
+One function, `edi` in `EdiFunctions.cs`, serves every operation at `/api/{standard}/{operation}`. Run it locally with [Azure Functions Core Tools](https://learn.microsoft.com/en-us/azure/azure-functions/functions-run-local) v4 from the project folder, and publish it to a Function App as described for the Native project in [Setup](#4-setup).
+
+```bash
+cd EdiFabric.Api.Azure.DotNet
+func start
+curl -X POST "http://localhost:7071/api/x12/read" -H "Content-Type: application/octet-stream" --data-binary @../samples/837p.txt
+```
+
+### License
+Set `ApiKey` in `Configuration.cs` to your serial. The demo serial works without an account, with a small daily quota. The API licenses the whole process with `License.EnsureToken` when it starts, so every request runs under that serial: unlike `EdiFabric.Api.Azure`, it doesn't read a serial from the `Ocp-Apim-Subscription-Key` header. Developer, Enterprise and Perpetual get a token that is cached on disk and refreshed before it expires. Community and the demo serial are checked online on each operation. On Enterprise and Perpetual hosts without internet access, call `EdiLicense.UseToken(token)` in `Program.cs` with your offline token. See [Licensing](https://www.edifabric.com/docs/edifabric-net/licensing.html).
+
+### EDI templates
+The transactions are the classes of the ediFabric .NET [EDI templates](https://www.edifabric.com/docs/edifabric-net/edi-templates.html). So that the API works straight away, the project references the `EdiFabric.Templates.*` NuGet packages, which have X12 004010, HIPAA 5010, EDIFACT D96A, D03B and D13B, EANCOM D01B, HL7 2.6, NCPDP Telecommunication D0 and VDA.
+
+For other versions and for your trading partners, build class libraries from the C# templates of the [EDI spec library](https://www.edifabric.com/specs/index.html) or the [EDI Spec Builder](https://www.edifabric.com/spec-builder/index.html), and put the `.dll` files in the project's `templates` folder, or set `TemplatesPath` in `Configuration.cs` to another folder. The API loads them at startup, and `Edi/EdiTemplates.cs` picks the template for each transaction:
+
+1. By the standard, the transaction ID and the version: `ST01` with `ST03` or `GS08`, `UNH`, `MSH-9` with `MSH-12`, or the NCPDP `G1`.
+2. From the `templates` folder first, then ediFabric .NET itself (997, 999, TA1, CONTRL), then the template packages.
+3. A template without a version in its `[Message]` attribute matches any version. Among those, the one whose namespace ends with the version wins, such as `X12004010` for 004010.
+4. The `model` query parameter of read, or a `Model` property in a transaction's JSON, names the template assembly to use, when it's loaded. Read adds `Model` to every transaction, so JSON that comes back to write, validate or ack uses the same templates.
+
+### Migrating from EdiNation InHouse
+- Replace the `EdiFabric.Api` and `EdiFabric.dll` of EdiNation InHouse with this project. `EDINATION_AUTHAPI_URL` isn't used: the templates are in your deployment, not downloaded from EdiNation.
+- The envelopes are the same: `X12Interchange`, `EdifactInterchange`, `Hl7Interchange`, `NcpdpTransmission` and `FlatMessage`, with `OperationResult` in `Result`. The transactions follow the classes of the templates, which use the same names as EdiNation's standard models, such as `BHT_BeginningOfHierarchicalTransaction`. For custom EdiNation models, download the C# of the same specs from the EDI Spec Builder and compare a read of your files before you switch.
+- EdiNation model names in `model` or `Model`, such as `EdiNation.X12.HIPAA.005010`, aren't assemblies here, so they're ignored and the template is picked by the version.
+- Write returns UTF-8 without a byte order mark by default, and recalculates the trailers (`SE`, `GE`, `IEA`, `UNT`, `UNZ`) and their counts.
+- Not included: `analyze`, multipart uploads, and a serial per request.
+
+### Before you expose the API
+The API has no authentication, so you can try it locally. Before you expose it, add authentication, or put it behind an API gateway, so that only your callers can use your serial.
+
+## 7. Warranty
 *The source code in these example projects is strictly for demonstrational purposes and is provided "AS IS" without warranty of any kind, whether expressed or implied, including but not limited to the implied warranties of merchantability and/or fitness for a particular purpose.*
 
-## 7. Additional information
+## 8. Additional information
+
+[ediFabric .NET documentation](https://www.edifabric.com/docs/edifabric-net/introduction.html)
 
 [ediFabric Native documentation](https://support.edifabric.com/hc/en-us/articles/37276016388125-Introduction)
 

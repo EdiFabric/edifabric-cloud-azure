@@ -5,6 +5,8 @@ VisualStudioVersion = 17.2.32602.215
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "EdiFabric.Api.Azure", "EdiFabric.Api.Azure\EdiFabric.Api.Azure.csproj", "{58B66C53-B42F-4048-B551-47235CEC08B0}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EdiFabric.Api.Azure.DotNet", "EdiFabric.Api.Azure.DotNet\EdiFabric.Api.Azure.DotNet.csproj", "{EA404F01-6F2A-401E-8740-F50E0AE912CD}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -15,6 +17,10 @@ Global
 		{58B66C53-B42F-4048-B551-47235CEC08B0}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{58B66C53-B42F-4048-B551-47235CEC08B0}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{58B66C53-B42F-4048-B551-47235CEC08B0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{EA404F01-6F2A-401E-8740-F50E0AE912CD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EA404F01-6F2A-401E-8740-F50E0AE912CD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EA404F01-6F2A-401E-8740-F50E0AE912CD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EA404F01-6F2A-401E-8740-F50E0AE912CD}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
